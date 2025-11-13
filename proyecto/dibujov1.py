@@ -1,0 +1,369 @@
+import pygame
+import backend
+
+pygame.init()
+screen_width = 800
+screen_height = 600
+screen = pygame.display.set_mode((screen_width, screen_height))
+pygame.display.set_caption("Proyecto graficas")
+
+WHITE = (255, 255, 255)
+RED = (255, 0, 0)
+BLUE = (52, 140, 235)
+BLACK = (35, 35, 36)
+DARK_BLUE = (0, 0, 255)
+RADIUS = 10
+
+CURRENT_VERTEX = 1
+ 
+# Text & instructions
+
+font = pygame.font.SysFont("Arial", 20) 
+
+# Render instruction function
+
+
+def render_instructions(ilist):
+    start = 20
+    rlist = []
+    for instruction in ilist:
+
+        instrucciones_text_surface = font.render(instruction, True, BLACK)
+        instrucciones_text_rect = instrucciones_text_surface.get_rect()
+        instrucciones_text_rect.topleft = (5, start)
+        start+=20
+
+        rlist.append((instrucciones_text_surface,instrucciones_text_rect))
+    return rlist
+
+instructions_draw = [
+    "Click derecho para moverte de vértice.",
+    "Presione ENTER para terminar."
+]
+
+instructions_menu = [
+    "Presione 1 si quiere encontrar un camino euleriano entre 2 puntos",
+    "Presione 2 si quiere encontrar la ruta más corta entre 2 puntos"
+]
+
+instrucciones_pesos = [
+    "Seleccione 2 vertices dando click en los vértices",
+    "Presione R para seleccionar 2 vertices aleatoriamente"
+]
+
+reiniciar_instrucciones = [
+    "Presiona R para poder buscar otro camino entre 2 puntos",
+    "Presiona T para buscar camino Euleriano",
+    "Presiona ENTER para volver a dibujar otra gráfica"
+]
+
+reiniciar_no_euleriana = [
+    "Tu gráfica no es euleriana. Tiene más de 2 vértices de grado impar",
+    "Preiona ENTER para volver a dibujar otra gráfica"
+]
+
+
+render_draw_instructions = render_instructions(instructions_draw)
+render_menu_instructions = render_instructions(instructions_menu)
+render_pesos_instructions = render_instructions(instrucciones_pesos)
+render_reiniciar_instrucciones = render_instructions(reiniciar_instrucciones)
+reiniciar_no_euleriana_instrucciones = render_instructions(reiniciar_no_euleriana)
+
+
+# Vertices, Circles, Edges storage
+
+letras = []
+drawn_circles = []  
+drawn_lines = []
+
+route_lines = []
+
+running = True
+
+drawing = True 
+menu = False
+
+pesos = False
+euleriano = False
+
+no_euleriana = False
+
+reiniciar = False
+
+pesos_vertices = []
+
+vertices = {}
+
+# Checks if your clickins inside a vertex
+
+def inside_vertex(coords):
+    x = coords[0]
+    y = coords[1]
+
+    for i in vertices:
+        circle_center = vertices[i]
+
+        c_x = circle_center[0]
+        c_y = circle_center[1]
+
+        if ((x-c_x)**2 + (y-c_y)**2)<=(RADIUS*2)**2:
+            return {"id":i,"coords":circle_center}
+
+    
+    return None
+            
+
+# Loop to run the game
+
+
+x = 0
+
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_RETURN: # Terminar de dibukar
+                if drawing:
+
+                    drawing = False
+                    menu = True
+
+                    v1,v2 =backend.select_random_vertices()
+
+            elif event.key == pygame.K_1: # Euleriano
+                if menu:
+                    menu = False
+                    euleriano = True 
+
+                    is_eulerian = backend.is_eulerian()
+
+                    print("Is eulerian:",is_eulerian)
+
+                    if is_eulerian ==0:
+                        print("No euleriano..")
+                        no_euleriana = True
+                        print("No euleriana:", no_euleriana)
+                        continue
+
+            
+            elif event.key == pygame.K_2: # Camino mas corto
+                if menu:
+                    menu = False
+                    pesos = True
+                    
+
+            elif event.key == pygame.K_r:
+
+                if reiniciar:
+                    reiniciar = False
+                    route_lines.clear()
+                    pesos_vertices.clear()
+
+                    drawn_circles = [(center, color, radius)  # Filtra solo los circulos rojos
+                        for center, color, radius in drawn_circles 
+                        if color == RED]
+                    
+                    pesos = True
+                    continue
+                        
+
+                if pesos == False:
+                    continue
+
+                pesos = False 
+                
+                print("R pressed")
+                rvertices = backend.select_random_vertices()
+                print("RANDOM VERTICES:",rvertices)
+                for vertex in rvertices:
+                    print("Random vertex:",vertex)
+                    drawn_circles.append((vertex[1], BLUE, RADIUS)) 
+                    
+                route = backend.dijkstra_algorithm(rvertices[0][0], rvertices[1][0])
+
+                for edge in route:
+                    #drawn_lines.append((drawn_circles[len(drawn_circles)-1][0],vertex["coords"]))
+
+                    v1 = edge[0]
+                    v2 = edge[1]
+
+                    v1_cords = vertices[v1]
+                    v2_cords = vertices[v2]
+
+                    reiniciar = True
+
+                    route_lines.append((v1_cords, v2_cords))
+            
+        elif event.type == pygame.MOUSEMOTION:
+            mouse_x, mouse_y = pygame.mouse.get_pos()
+            
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 3:  # Right click (changes your location to an clicked vertex)
+                pos = event.pos
+
+                if drawing == False:
+                    continue
+
+                vertex = inside_vertex(pos)
+
+                if vertex == None:
+                    continue
+
+                print('appended new circle')
+                CURRENT_VERTEX = vertex["id"]
+                drawn_circles.append((vertex["coords"], RED, RADIUS)) 
+                
+
+            elif event.button == 1: # Left click (Adds vertex or joins 2 vertexs by an edge)
+                 
+                mouse_pos = event.pos
+
+                # Eventos de añadir vértices y aristas.
+
+                if pesos:
+                    vertex = inside_vertex(mouse_pos)
+                    
+
+                    if vertex == None:
+                        continue
+
+                    vid = vertex["id"]
+
+                    if vid in pesos_vertices:
+                        continue
+
+   
+                    
+                    pesos_vertices.append(vid)
+                    drawn_circles.append((vertex["coords"], BLUE, RADIUS)) 
+
+                    if len(pesos_vertices)>=2:
+                        pesos = False
+
+                        route = backend.dijkstra_algorithm(pesos_vertices[0], pesos_vertices[1])
+
+                        for edge in route:
+
+                            v1 = edge[0]
+                            v2 = edge[1]
+
+                            v1_cords = vertices[v1]
+                            v2_cords = vertices[v2]
+
+                            reiniciar = True
+
+                            route_lines.append((v1_cords, v2_cords))
+
+                    
+                    continue
+                
+                if drawing == False: 
+                    continue
+                
+                vertex = inside_vertex(mouse_pos)
+
+                # Checks if your clicking on an existing vertex so it connects current vertex to the clicked vertex
+
+                if vertex != None:
+                    if CURRENT_VERTEX == vertex["id"]:
+                        continue
+                    
+                    backend.add_edge((CURRENT_VERTEX,vertex["id"]))
+                    drawn_lines.append((drawn_circles[len(drawn_circles)-1][0],vertex["coords"]))
+                    break
+                
+                # Creates the vertex label
+
+                x +=1
+
+                text_surface = font.render(str(x), True, BLACK)
+                text_rect = text_surface.get_rect()
+
+                x_coordinate = mouse_pos[0]+10
+                y_coordinate = mouse_pos[1]+10
+                text_rect.topleft = (x_coordinate, y_coordinate)
+
+                letras.append((text_surface, text_rect))
+
+                backend.add_vertex(x,mouse_pos)
+
+                # Adds the new vertex and edge from source vertex to new vertex
+
+                
+
+                if len(drawn_circles)>0:
+
+                    backend.add_edge((CURRENT_VERTEX,x))
+                    CURRENT_VERTEX = x
+
+                    origin_vertex = drawn_circles[len(drawn_circles)-1][0]
+
+                    print("drawn circle origin:",origin_vertex)
+                    drawn_lines.append((origin_vertex,mouse_pos))
+
+                vertices[x] = mouse_pos
+                
+
+                drawn_circles.append((mouse_pos, RED, RADIUS)) 
+        
+
+    screen.fill(WHITE)  
+
+    # Renderiza los nombres de los vértices
+
+    for letra in letras:
+        screen.blit(letra[0], letra[1])
+
+    # Renderiza instruccioness
+
+    if drawing:
+        for instruction in render_draw_instructions:
+            screen.blit(instruction[0], instruction[1])
+
+    if menu:
+        for instruction in render_menu_instructions:
+            screen.blit(instruction[0], instruction[1])
+
+    if pesos:
+        for instruction in render_pesos_instructions:
+            screen.blit(instruction[0], instruction[1])
+
+    if reiniciar:
+        for instruction in render_reiniciar_instrucciones:
+            screen.blit(instruction[0], instruction[1])
+
+    if no_euleriana:
+        for instruction in reiniciar_no_euleriana_instrucciones:
+            screen.blit(instruction[0], instruction[1])
+
+    # Renderiza linea que sigue el mouse
+
+    if drawing:
+        
+        if len(drawn_circles)>0:
+            pygame.draw.line(screen,BLACK, drawn_circles[len(drawn_circles)-1][0],(mouse_x,mouse_y),3)
+
+        # Renderiza el circulo que sigue al mouse
+
+        pygame.draw.circle(screen, BLUE, (mouse_x,mouse_y), 5)
+
+    # Renderiza todos los vertices
+
+    for center, color, radius in drawn_circles:
+        pygame.draw.circle(screen, color, center, radius)
+
+    # Renderiza todas las aristas actuales
+
+    for origin,end in drawn_lines:
+        pygame.draw.line(screen,BLACK, origin,end,3)
+
+    # Renderiza la trayectoria de pesos
+
+    for origin,end in route_lines:
+        pygame.draw.line(screen,DARK_BLUE, origin,end,6)
+
+    pygame.display.flip()
+
+pygame.quit()
